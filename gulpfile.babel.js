@@ -5,13 +5,18 @@ import plumber from "gulp-plumber";
 import data from "gulp-data";
 import cached from "gulp-cached";
 import fs from "fs";
+import http from "http";
 import del from "del";
-import ws from "gulp-webserver";
 import path from "path";
+import connect from "connect";
+import serveStatic from "serve-static";
+import livereload from "connect-livereload";
+import tinylr from "tiny-lr";
+import open from "open";
 import gulpSass from "gulp-sass";
-import dartSass from "dart-sass";
+import dartSass from "sass";
 import sourcemaps from "gulp-sourcemaps";
-import minificss from "gulp-minify-css";
+import cleanCSS from "gulp-clean-css";
 import autoprefixer from "autoprefixer";
 import postCss from "gulp-postcss";
 import rename from "gulp-rename";
@@ -21,7 +26,7 @@ import babelify from "babelify";
 import minify from "gulp-minify";
 import imagemin from "gulp-imagemin";
 import newer from "gulp-newer";
-import ghPages from "gulp-gh-pages";
+import ghpages from "gh-pages";
 
 
 // routes -----------------------------------------------------------
@@ -122,7 +127,7 @@ const css = () => {
   .pipe( sourcemaps.write() )                             // 소스맵 적용
   .pipe( gulp.dest(path_dist.css) )                       // 컴파일 후 css파일이 생성될 목적지 설정
   // *.min.css 생성
-  .pipe( minificss() )                                    // 컴파일된 css 압축
+  .pipe( cleanCSS() )                                     // 컴파일된 css 압축
   .pipe( rename({ suffix: '.min' }) )                     // 압축파일 *.min.css 생성
   .pipe( sourcemaps.write() )                             // 소스맵 적용
   .pipe( gulp.dest(path_dist.css) );                      // 컴파일 후 css파일이 생성될 목적지 설정
@@ -160,16 +165,27 @@ const image = () => {
 const clean = () => del([dist]);                       // dist 폴더 삭제
 const cleanDeploy = () => del([".publish"]);           // 배포 후 자동 생성된 .publish 폴더 삭제
 
-// webserver task
-const webserver = () => {
-  return gulp.src(dist)                                // webserver를 실행 할 폴더 경로
-  .pipe(
-    ws({                                               // webserver 옵션 설정
-      // port: 8000,                                   // 기본 8000, 필요 시 변경 가능
-      livereload: true,                                // 작업 중 파일 저장 시 브라우저 자동 새로고침 (기본 false)
-      open: true                                       // Gulp 실행 시 자동으로 브라우저를 띄우고 localhost 서버 열기 (기본 false)
-    })
-  );
+// webserver task (connect + serve-static + livereload)
+const PORT = 8000;                                     // 기본 8000, 필요 시 변경 가능
+const LR_PORT = 35729;
+
+const webserver = (done) => {
+  const lr = tinylr();
+  lr.listen(LR_PORT);
+
+  const app = connect()
+    .use(livereload({ port: LR_PORT }))                // 작업 중 파일 저장 시 브라우저 자동 새로고침
+    .use(serveStatic(dist));                           // webserver를 실행 할 폴더 경로
+
+  http.createServer(app).listen(PORT, () => {
+    open(`http://localhost:${PORT}`);                  // Gulp 실행 시 자동으로 브라우저를 띄우고 localhost 서버 열기
+  });
+
+  gulp.watch(dist + "/**/*").on("change", (filepath) => {
+    lr.changed({ body: { files: [filepath] } });
+  });
+
+  done();
 }
 
 // watch task
@@ -227,11 +243,13 @@ const file_management = (watcher_target, src_path, dist_path) => {
 }
 
 // github pages
-const gh = () => {
-  return gulp.src(dist+"/**/*")     // 배포할 파일 경로 (dist 폴더의 모든 파일 및 폴더)
-  .pipe(ghPages(                    // Github 저장소에 배포
-    // { branch: "view-pages" }     // 옵션을 설정하지 않으면 자동으로 gh-pages 브랜치를 생성하고 배포 (브랜치명 변경 시 사용)
-  ));
+const gh = (done) => {
+  ghpages.publish(dist, {             // dist 폴더를 Github 저장소에 배포
+    // branch: "view-pages"           // 옵션을 설정하지 않으면 자동으로 gh-pages 브랜치를 생성하고 배포 (브랜치명 변경 시 사용)
+  }, (err) => {
+    if (err) console.log(err);
+    done(err);
+  });
 }
 
 
