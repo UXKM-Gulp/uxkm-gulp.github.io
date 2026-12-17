@@ -1,9 +1,9 @@
 @charset "utf-8";
-@use 'reset';
-@use 'variable';
+@import '_reset';
+@import '_variable';
 
 html {
-	background-color: variable.$bg-color;
+	background-color: $bg-color;
 }
 
 .wrap {
@@ -22,7 +22,7 @@ html {
 			margin-top: 20px;
 			font-size: 26px;
 			font-weight: bolder;
-			color: variable.$font-color;
+			color: $font-color;
 		}
 		.image_box {
 			overflow:hidden;
